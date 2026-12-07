@@ -6,6 +6,7 @@ import json
 import math
 import re
 import shlex
+from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -14,11 +15,11 @@ from tensorboard.backend.event_processing.event_accumulator import EventAccumula
 
 RUNS = ("baseline", "max_iters_500", "box_target_strong", "qpos_strong", "box_target_zero")
 CHANGES = {
-    "baseline": "Заводская конфигурация",
-    "max_iters_500": "`max_iters = 500`",
-    "box_target_strong": "`env_cfg.reward_config.scales.box_target = 40.0`",
-    "qpos_strong": "`env_cfg.reward_config.scales.robot_target_qpos = 30.0`",
-    "box_target_zero": "`env_cfg.reward_config.scales.box_target = 0.0`",
+    "baseline": "По умолчанию",
+    "max_iters_500": "`--max_iters 500`",
+    "box_target_strong": "`scales.box_target = 40.0`",
+    "qpos_strong": "`scales.robot_target_qpos = 30.0`",
+    "box_target_zero": "`scales.box_target = 0.0`",
 }
 SCALE_CHANGES = {
     "box_target_strong": {"box_target": 40.0},
@@ -133,8 +134,7 @@ def validate_comparability(results):
 
 def make_table(results):
     rows = [
-        "| Эксперимент | Точная правка в коде | Команда | Финальный mean_reward | SR, k/10 | "
-        "Δ mean_reward | Δ SR, п. п. | Время, мин:с | Поведение на инференсе |",
+        "| Опыт | Правка | Команда | Награда | SR | Δ награды | Δ SR, п. п. | Мин:с | Подвод / подъём |",
         "|---|---|---|---:|---:|---:|---:|---:|---|",
     ]
     base_reward = results["baseline"][1][-1][1]
@@ -152,9 +152,10 @@ def make_table(results):
         delta = f"{reward - base_reward:+.2f}".replace(".", ",") if name != "baseline" else "0"
         sr_delta = 10 * (successes - base_successes)
         rows.append(
-            f"| [{name}]({directory}) · [веса]({directory}/{checkpoint.name}) | {CHANGES[name]} | `{command}` | "
+            f"| [{name}]({directory})<br>[веса]({directory}/{checkpoint.name}) | {CHANGES[name]} | "
+            f"<details><summary>Запуск</summary><code>{escape(command)}</code></details> | "
             f"[{score}]({directory}/train.stdout.txt) | [{successes}/10]({directory}/inference.json) | "
-            f"{delta} | {sr_delta} | {duration} | Подвод {reached}/10, подъём {grasps}/10 |"
+            f"{delta} | {sr_delta} | [{duration}]({directory}/run.json) | {reached} / {grasps} |"
         )
     return "\n".join(rows)
 
