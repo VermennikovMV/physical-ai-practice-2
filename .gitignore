@@ -210,3 +210,21 @@ __marimo__/
 logs/
 *.mp4
 *.pt
+
+# Проверяемые результаты учебных опытов. Промежуточные веса остаются локально.
+!/logs/
+/logs/*
+!/logs/baseline/
+!/logs/max_iters_500/
+!/logs/box_target_strong/
+!/logs/qpos_strong/
+!/logs/box_target_zero/
+/logs/*/*
+!/logs/*/config.json
+!/logs/*/run.json
+!/logs/*/inference.json
+!/logs/*/train.stdout.txt
+!/logs/*/inference.stdout.txt
+!/logs/*/events.out.tfevents.*
+!/logs/*/model_1000.pt
+!/logs/max_iters_500/model_499.pt
