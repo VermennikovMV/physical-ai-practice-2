@@ -1,0 +1,41 @@
+{
+  "exp_name": "max_iters_500",
+  "num_envs": 4096,
+  "seed": 1,
+  "device": "cuda:0",
+  "learning_rate": 0.001,
+  "reward_scales": {
+    "box_target": 8.0,
+    "gripper_box": 4.0,
+    "no_floor_collision": 0.25,
+    "robot_target_qpos": 0.3
+  },
+  "argv": [
+    "train.py",
+    "--max_iters",
+    "500",
+    "--exp_name",
+    "max_iters_500"
+  ],
+  "sessions": [
+    {
+      "argv": [
+        "train.py",
+        "--max_iters",
+        "500",
+        "--exp_name",
+        "max_iters_500"
+      ],
+      "first_iteration": 0,
+      "started_at_unix": 1796629559.1945322,
+      "status": "completed",
+      "elapsed_seconds": 932.477203442,
+      "finished_at_utc": "2026-12-07T08:00:23.374138+00:00"
+    }
+  ],
+  "timing_complete": true,
+  "status": "completed",
+  "max_iters": 500,
+  "final_iteration": 499,
+  "elapsed_seconds": 932.477203442
+}

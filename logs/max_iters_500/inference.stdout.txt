@@ -1,0 +1,58 @@
+
+2026-12-07T08:00:26.489135+00:00  $ /home/misha3/.local/share/physical-ai-practice-2/venv/bin/python3 -u inference.py --checkpoint logs/max_iters_500/model_499.pt --episodes 10 --headless
+Загрузка чекпоинта: logs/max_iters_500/model_499.pt
+Device -- cuda:0
+Key device -- {CudaDevice(id=0)}
+obs_shape: 66
+JITing reset and step
+Done JITing reset and step
+cfg={'algorithm': {'class_name': 'PPO', 'clip_param': 0.2, 'desired_kl': 0.01, 'entropy_coef': 0.01, 'gamma': 0.97, 'lam': 0.95, 'learning_rate': 0.001, 'max_grad_norm': 1.0, 'num_learning_epochs': 4, 'num_mini_batches': 8, 'schedule': 'adaptive', 'use_clipped_value_loss': True, 'value_loss_coef': 1.0}, 'checkpoint': -1, 'empirical_normalization': True, 'experiment_name': 'test', 'load_run': '-1', 'max_iterations': 100000, 'num_steps_per_env': 40, 'policy': {'activation': 'elu', 'actor_hidden_dims': [512, 256, 128], 'class_name': 'ActorCritic', 'critic_hidden_dims': [512, 256, 128], 'init_noise_std': 1.0}, 'resume': False, 'resume_path': None, 'run_name': '', 'runner_class_name': 'OnPolicyRunner', 'save_interval': 50, 'seed': 1}
+cfg={'algorithm': {'class_name': 'PPO', 'clip_param': 0.2, 'desired_kl': 0.01, 'entropy_coef': 0.01, 'gamma': 0.97, 'lam': 0.95, 'learning_rate': 0.001, 'max_grad_norm': 1.0, 'num_learning_epochs': 4, 'num_mini_batches': 8, 'schedule': 'adaptive', 'use_clipped_value_loss': True, 'value_loss_coef': 1.0}, 'checkpoint': -1, 'empirical_normalization': True, 'experiment_name': 'test', 'load_run': '-1', 'max_iterations': 100000, 'num_steps_per_env': 40, 'resume': False, 'resume_path': None, 'run_name': '', 'runner_class_name': 'OnPolicyRunner', 'save_interval': 50, 'seed': 1, 'actor': {'class_name': 'rsl_rl.models.mlp_model.MLPModel', 'hidden_dims': [512, 256, 128], 'activation': 'elu', 'distribution_cfg': {'class_name': 'rsl_rl.modules.distribution.GaussianDistribution', 'init_std': 1.0}}, 'critic': {'class_name': 'rsl_rl.models.mlp_model.MLPModel', 'hidden_dims': [512, 256, 128], 'activation': 'elu'}, 'obs_groups': {'actor': ['state'], 'critic': ['state']}}
+--------------------------------------------------------------------------------
+Resolved observation sets: 
+	 actor :  ['state']
+	 critic :  ['state']
+--------------------------------------------------------------------------------
+Actor Model: MLPModel(
+  (obs_normalizer): Identity()
+  (distribution): GaussianDistribution()
+  (mlp): MLP(
+    (0): Linear(in_features=66, out_features=512, bias=True)
+    (1): ELU(alpha=1.0)
+    (2): Linear(in_features=512, out_features=256, bias=True)
+    (3): ELU(alpha=1.0)
+    (4): Linear(in_features=256, out_features=128, bias=True)
+    (5): ELU(alpha=1.0)
+    (6): Linear(in_features=128, out_features=8, bias=True)
+  )
+)
+Critic Model: MLPModel(
+  (obs_normalizer): Identity()
+  (mlp): MLP(
+    (0): Linear(in_features=66, out_features=512, bias=True)
+    (1): ELU(alpha=1.0)
+    (2): Linear(in_features=512, out_features=256, bias=True)
+    (3): ELU(alpha=1.0)
+    (4): Linear(in_features=256, out_features=128, bias=True)
+    (5): ELU(alpha=1.0)
+    (6): Linear(in_features=128, out_features=1, bias=True)
+  )
+)
+Среда:    PandaPickCube
+Эпизодов: 10
+
+/home/misha3/.local/share/physical-ai-practice-2/venv/lib/python3.11/site-packages/jax/_src/interpreters/xla.py:119: RuntimeWarning: overflow encountered in cast
+  return np.asarray(x, dtypes.canonicalize_dtype(x.dtype))
+  Эпизод 1/10: reward = 1401.88, захват: ✔, успех: ✔ (расстояние до цели = 0.025936 м)
+  Эпизод 2/10: reward = 1503.44, захват: ✔, успех: ✔ (расстояние до цели = 0.017702 м)
+  Эпизод 3/10: reward = 1438.69, захват: ✔, успех: ✔ (расстояние до цели = 0.018646 м)
+  Эпизод 4/10: reward = 1111.89, захват: ✔, успех: ✘ (расстояние до цели = 0.108848 м)
+  Эпизод 5/10: reward = 1501.44, захват: ✔, успех: ✔ (расстояние до цели = 0.018684 м)
+  Эпизод 6/10: reward = 1566.81, захват: ✔, успех: ✔ (расстояние до цели = 0.009810 м)
+  Эпизод 7/10: reward = 1474.37, захват: ✔, успех: ✔ (расстояние до цели = 0.014204 м)
+  Эпизод 8/10: reward = 1194.32, захват: ✔, успех: ✘ (расстояние до цели = 0.081819 м)
+  Эпизод 9/10: reward = 1489.67, захват: ✔, успех: ✔ (расстояние до цели = 0.010502 м)
+  Эпизод 10/10: reward = 1526.38, захват: ✔, успех: ✔ (расстояние до цели = 0.011551 м)
+
+Итого: захватов 10/10, success rate = 8/10, средняя награда 1420.89
+Результаты эпизодов: logs/max_iters_500/inference.json
