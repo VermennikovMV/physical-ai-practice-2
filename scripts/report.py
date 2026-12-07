@@ -164,12 +164,12 @@ def make_table(results):
 def make_conclusions(results):
     base = results["baseline"]
     names = RUNS[:4]
-    # Одинаковое число точек в начале и конце каждого журнала.
-    width = max(1, min(25, *(len(results[name][1]) // 2 for name in names)))
+    # Сравниваем одинаковые окна в базовом и сокращённом опытах.
+    width = max(1, min(25, *(len(results[name][1]) // 2 for name in names[:2])))
     success = {name: sum(ep["success"] for ep in run[2]) for name, run in results.items()}
     trend = {}
     cost = {}
-    for name in names:
+    for name in names[:2]:
         meta, curve, _, _ = results[name]
         start = median(value for _, value in curve[:width])
         end = median(value for _, value in curve[-width:])
@@ -182,16 +182,21 @@ def make_conclusions(results):
     comparison = f"Наибольшее по модулю отклонение SR от baseline наблюдалось у {leaders}." if largest else (
         f"У всех четырёх политик SR совпал и составил {success['baseline']}/10."
     )
+    box_step, box_value = min(results["box_target_strong"][1], key=lambda point: abs(point[0] - 800))
+    qpos_step, qpos_value = min(results["qpos_strong"][1], key=lambda point: abs(point[0] - 200))
+    qpos_approaches = sum(ep["reached_box"] for ep in results["qpos_strong"][2])
     paragraphs = [
         "### Четыре заданных опыта",
         f"Медианы mean_reward в начале и конце обучения (размер окна — {width}) у baseline составили {trend['baseline']}, "
         f"а при сокращении обучения с 1001 до 500 итераций — {trend['max_iters_500']}. "
         f"Эти политики тратили в среднем {cost['baseline']:.2f} и {cost['max_iters_500']:.2f} с на итерацию "
         f"и доставили куб в {success['baseline']}/10 и {success['max_iters_500']}/10 эпизодов соответственно. "
-        f"При росте `box_target` с 8 до 40 медианы составили {trend['box_target_strong']}, время — "
-        f"{cost['box_target_strong']:.2f} с на итерацию, доставка — {success['box_target_strong']}/10. "
-        f"При росте `robot_target_qpos` с 0,3 до 30 получены {trend['qpos_strong']}, "
-        f"{cost['qpos_strong']:.2f} с на итерацию и {success['qpos_strong']}/10 доставок. " + comparison,
+        f"При росте `box_target` с 8 до 40 награда изменилась с {box_value:.2f} на итерации "
+        f"{box_step} до {results['box_target_strong'][1][-1][1]:.2f} к концу обучения, "
+        f"а политика доставила куб в {success['box_target_strong']}/10 эпизодов. "
+        f"При весе `robot_target_qpos=30` награда составила {qpos_value:.2f} на итерации {qpos_step} "
+        f"и {results['qpos_strong'][1][-1][1]:.2f} в конце, при этом захват приблизился к кубу "
+        f"в {qpos_approaches}/10 эпизодов, а доставок было {success['qpos_strong']}/10. " + comparison,
         "### Проверка гипотезы о нулевом весе доставки",
     ]
     name = "box_target_zero"

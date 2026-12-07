@@ -228,3 +228,4 @@ logs/
 !/logs/*/events.out.tfevents.*
 !/logs/*/model_1000.pt
 !/logs/max_iters_500/model_499.pt
+!/results/baseline-vs-zero.mp4
