@@ -64,6 +64,19 @@ python3 train.py --exp_name box_target_zero
 python3 inference.py --checkpoint logs/baseline/model_1000.pt --episodes 10 --headless
 ```
 
+### Прерванная попытка baseline
+
+7 декабря 2026 года компьютер выключился во время первого запуска. Последняя запись — итерация 169 из диапазона 0–1000, `mean_reward=575,64`. Последний сохранённый чекпоинт содержит политику после итерации 150. При выключении поле `status` в журнале запуска осталось равным `running`. Для итогового сравнения baseline запустили заново со свежей политикой.
+
+Архив первой попытки содержит [вывод обучения](logs/attempts/20261207-poweroff/baseline/train.stdout.txt), [события TensorBoard](logs/attempts/20261207-poweroff/baseline/events.out.tfevents.1796602123.DESKTOP-SJT9D4M.3712.0), [настройки PPO](logs/attempts/20261207-poweroff/baseline/config.json), [журнал запуска](logs/attempts/20261207-poweroff/baseline/run.json) и [чекпоинт 150](logs/attempts/20261207-poweroff/baseline/model_150.pt).
+
+Чтобы продолжить эту попытку отдельно, выполните из корня проекта в активированном окружении команду ниже. Она запишет итерации 151–1000 в `logs/baseline_recovery/`.
+
+```bash
+python3 train.py --exp_name baseline_recovery --max_iters 1001 \
+  --resume logs/attempts/20261207-poweroff/baseline/model_150.pt
+```
+
 ## Результаты
 
 <!-- results:start -->

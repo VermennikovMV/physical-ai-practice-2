@@ -1,0 +1,34 @@
+{
+  "exp_name": "baseline",
+  "num_envs": 4096,
+  "seed": 1,
+  "device": "cuda:0",
+  "learning_rate": 0.001,
+  "reward_scales": {
+    "box_target": 8.0,
+    "gripper_box": 4.0,
+    "no_floor_collision": 0.25,
+    "robot_target_qpos": 0.3
+  },
+  "argv": [
+    "train.py",
+    "--exp_name",
+    "baseline"
+  ],
+  "sessions": [
+    {
+      "argv": [
+        "train.py",
+        "--exp_name",
+        "baseline"
+      ],
+      "first_iteration": 0,
+      "started_at_unix": 1796602123.9585018,
+      "status": "running"
+    }
+  ],
+  "timing_complete": true,
+  "status": "running",
+  "max_iters": 1001,
+  "final_iteration": null
+}
