@@ -68,19 +68,26 @@ def run_experiment(name, options, episodes):
     if checkpoint is None or checkpoint.name != f"model_{expected_iters - 1}.pt":
         raise RuntimeError(f"{name}: отсутствует ожидаемый финальный чекпоинт")
 
-    evaluation = load_json(folder / "inference.json")
+    json_path = folder / "inference.json"
     digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
-    def matches(evidence):
-        return (evidence.get("checkpoint") == {"name": checkpoint.name, "sha256": digest}
-                and evidence.get("seed") == 42 and evidence.get("obs_noise") == 0
-                and len(evidence.get("episodes", [])) == episodes)
 
-    if matches(evaluation):
+    def matches(evidence):
+        settings = {"checkpoint": {"name": checkpoint.name, "sha256": digest},
+                    "env": "PandaPickCube", "seed": 42, "obs_noise": 0.0,
+                    "cube_x": None, "cube_y": None, "success_threshold_m": 0.05,
+                    "grasp_threshold_m": 0.2}
+        rows = evidence.get("episodes", [])
+        return (all(key in evidence and evidence[key] == value for key, value in settings.items())
+                and len(rows) == episodes
+                and all(row.get("seed") == 42 + i and row.get("episode") == i + 1
+                        for i, row in enumerate(rows)))
+
+    if matches(load_json(json_path)):
         return
     command = [sys.executable, "-u", "inference.py", "--checkpoint", str(checkpoint.relative_to(ROOT)),
-               "--episodes", str(episodes), "--headless"]
+               "--episodes", str(episodes), "--headless", "--json", str(json_path.relative_to(ROOT))]
     run_logged(command, folder / "inference.stdout.txt")
-    if not matches(load_json(folder / "inference.json")):
+    if not matches(load_json(json_path)):
         raise RuntimeError(f"{name}: не подтверждены чекпоинт и эпизоды оценки")
 
 

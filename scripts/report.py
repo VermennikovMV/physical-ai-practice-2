@@ -7,9 +7,7 @@ import math
 import re
 import shlex
 from pathlib import Path
-from statistics import median
 from tempfile import TemporaryDirectory
-from urllib.parse import quote
 
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
@@ -69,8 +67,8 @@ def read_run(root, name):
             "Отсутствует начало независимого запуска")
     require(meta["max_iters"] == final_step + 1 and meta["final_iteration"] == final_step,
             f"Ожидалось {final_step + 1} итераций и последний шаг {final_step}")
-    require(meta["timing_complete"] and math.isfinite(meta["elapsed_seconds"]) and meta["elapsed_seconds"] > 0,
-            "Отсутствует полное измерение длительности обучения")
+    require(math.isfinite(meta["elapsed_seconds"]) and meta["elapsed_seconds"] > 0,
+            "Некорректная длительность обучения")
     curve = reward_curve(directory, final_step, meta["sessions"])
 
     numbered = [(int(m.group(1)), path) for path in directory.glob("model_*.pt")
@@ -136,7 +134,7 @@ def validate_comparability(results):
 def make_table(results):
     rows = [
         "| Эксперимент | Точная правка в коде | Команда | Финальный mean_reward | SR, k/10 | "
-        "Δ mean_reward | Δ SR, п. п. | Время обучения, с | Поведение на инференсе |",
+        "Δ mean_reward | Δ SR, п. п. | Время, мин:с | Поведение на инференсе |",
         "|---|---|---|---:|---:|---:|---:|---:|---|",
     ]
     base_reward = results["baseline"][1][-1][1]
@@ -146,90 +144,19 @@ def make_table(results):
         successes = sum(ep["success"] for ep in episodes)
         reached = sum(ep["reached_box"] for ep in episodes)
         grasps = sum(ep["grasped"] for ep in episodes)
-        distance = median(ep["final_distance_m"] for ep in episodes)
         command = shlex.join(["python3", "train.py", *meta["argv"][1:]])
-        directory = f"logs/{quote(name)}"
-        events = sorted(checkpoint.parent.glob("events.out.tfevents.*"))
-        event_links = ", ".join(f"[{i}]({directory}/{quote(path.name)})" for i, path in enumerate(events, 1))
+        directory = f"logs/{name}"
+        minutes, seconds = divmod(round(meta["elapsed_seconds"]), 60)
+        duration = f"{minutes}:{seconds:02d}" if meta["timing_complete"] else "н/д (обрыв)"
+        score = f"{reward:.2f}".replace(".", ",")
+        delta = f"{reward - base_reward:+.2f}".replace(".", ",") if name != "baseline" else "0"
+        sr_delta = 10 * (successes - base_successes)
         rows.append(
-            f"| [{name}]({directory}/run.json) · события {event_links} | {CHANGES[name]} | `{command}` | "
-            f"{reward:.3f} | {successes}/10 | "
-            f"{reward-base_reward:+.3f} | {10*(successes-base_successes):+d} | {meta['elapsed_seconds']:.1f} | "
-            f"Подвод {reached}/10, захват {grasps}/10. Медианное расстояние до цели {distance*100:.1f} см. "
-            f"[Эпизоды]({directory}/inference.json) · [Чекпоинт]({directory}/{checkpoint.name}) |"
+            f"| [{name}]({directory}) · [веса]({directory}/{checkpoint.name}) | {CHANGES[name]} | `{command}` | "
+            f"[{score}]({directory}/train.stdout.txt) | [{successes}/10]({directory}/inference.json) | "
+            f"{delta} | {sr_delta} | {duration} | Подвод {reached}/10, подъём {grasps}/10 |"
         )
     return "\n".join(rows)
-
-
-def make_conclusions(results):
-    base = results["baseline"]
-    names = RUNS[:4]
-    # Сравниваем одинаковые окна в базовом и сокращённом опытах.
-    width = max(1, min(25, *(len(results[name][1]) // 2 for name in names[:2])))
-    success = {name: sum(ep["success"] for ep in run[2]) for name, run in results.items()}
-    trend = {}
-    cost = {}
-    for name in names[:2]:
-        meta, curve, _, _ = results[name]
-        start = median(value for _, value in curve[:width])
-        end = median(value for _, value in curve[-width:])
-        trend[name] = f"{start:.2f} → {end:.2f}"
-        cost[name] = meta["elapsed_seconds"] / meta["max_iters"]
-
-    differences = {name: 10 * (success[name] - success["baseline"]) for name in names[1:]}
-    largest = max(abs(delta) for delta in differences.values())
-    leaders = ", ".join(f"`{name}` ({delta:+d} п. п.)" for name, delta in differences.items() if abs(delta) == largest)
-    comparison = f"Наибольшее по модулю отклонение SR от baseline наблюдалось у {leaders}." if largest else (
-        f"У всех четырёх политик SR совпал и составил {success['baseline']}/10."
-    )
-    box_step, box_value = min(results["box_target_strong"][1], key=lambda point: abs(point[0] - 800))
-    qpos_step, qpos_value = min(results["qpos_strong"][1], key=lambda point: abs(point[0] - 200))
-    qpos_approaches = sum(ep["reached_box"] for ep in results["qpos_strong"][2])
-    paragraphs = [
-        "### Четыре заданных опыта",
-        f"Медианы mean_reward в начале и конце обучения (размер окна — {width}) у baseline составили {trend['baseline']}, "
-        f"а при сокращении обучения с 1001 до 500 итераций — {trend['max_iters_500']}. "
-        f"Эти политики тратили в среднем {cost['baseline']:.2f} и {cost['max_iters_500']:.2f} с на итерацию "
-        f"и доставили куб в {success['baseline']}/10 и {success['max_iters_500']}/10 эпизодов соответственно. "
-        f"При росте `box_target` с 8 до 40 награда изменилась с {box_value:.2f} на итерации "
-        f"{box_step} до {results['box_target_strong'][1][-1][1]:.2f} к концу обучения, "
-        f"а политика доставила куб в {success['box_target_strong']}/10 эпизодов. "
-        f"При весе `robot_target_qpos=30` награда составила {qpos_value:.2f} на итерации {qpos_step} "
-        f"и {results['qpos_strong'][1][-1][1]:.2f} в конце, при этом захват приблизился к кубу "
-        f"в {qpos_approaches}/10 эпизодов, а доставок было {success['qpos_strong']}/10. " + comparison,
-        "### Проверка гипотезы о нулевом весе доставки",
-    ]
-    name = "box_target_zero"
-    _, curve, episodes, _ = results[name]
-    reached = sum(ep["reached_box"] for ep in episodes)
-    missed = sum(ep["reached_box"] and not ep["success"] for ep in episodes)
-    example = next((ep for ep in episodes if ep["reached_box"] and not ep["success"]), episodes[0])
-
-    def verdict(value, original):
-        if value < original:
-            return "прогноз снижения подтвердился"
-        if value == original:
-            return "значения совпали, прогноз снижения не подтвердился"
-        return "получен рост, противоположный прогнозу"
-
-    r0, r1 = base[1][-1][1], curve[-1][1]
-    k0, k1 = success["baseline"], success[name]
-    paragraphs.extend([
-        "До запуска ожидалось, что при `box_target = 0` вместо 8 куб будут реже доставлять до цели "
-        "и финальный mean_reward снизится. Приближение захвата к кубу по-прежнему поощряется с весом 4. "
-        "[Исходная гипотеза](HYPOTHESIS.md)",
-        f"Финальный mean_reward у baseline и при нулевом весе составил {r0:.3f} и {r1:.3f} соответственно — "
-        f"{verdict(r1, r0)}. SR составил {k0}/10 и {k1}/10 — {verdict(k1, k0)}.",
-        f"Рука приблизилась к кубу в {reached}/10 эпизодов, в {missed} из них перенос до цели остался "
-        f"незавершённым. В эпизоде {example['episode']} (seed {example['seed']}) "
-        f"куб {'поднялся выше' if example['grasped'] else 'остался на высоте не более'} 20 см, "
-        f"расстояние до цели изменилось с {example['initial_distance_m']*100:.1f} до "
-        f"{example['final_distance_m']*100:.1f} см. " + (
-            "Подвод без доставки согласуется с сохранённой наградой за близость захвата."
-            if missed else "При нулевом весе доставки приближение куба к цели больше не даёт прямого бонуса."
-        ) + " [Десять эпизодов](logs/box_target_zero/inference.json)",
-    ])
-    return "\n\n".join(paragraphs)
 
 
 def plot_curves(results, path):
@@ -276,8 +203,7 @@ def main():
                 f"В README.md нужна одна пара маркеров {START} и {END}")
         before, _, tail = old.partition(START)
         _, _, after = tail.partition(END)
-        section = "\n\n".join((make_table(results), "![Кривые mean_reward](results/reward_curves.png)",
-                               make_conclusions(results)))
+        section = make_table(results)
         with TemporaryDirectory(dir=root) as temporary:
             temp = Path(temporary)
             plot_curves(results, temp / "curves.png")

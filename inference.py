@@ -46,8 +46,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--headless", action="store_true",
                         help="Оценка без интерактивного окна")
     parser.add_argument("--json", type=Path,
-                        help="Путь к результатам оценки без окна "
-                             "(по умолчанию inference.json рядом с чекпоинтом)")
+                        help="Дополнительно сохранить результаты оценки в указанный JSON")
     parser.add_argument("--episodes", type=int, default=5,
                         help="Количество эпизодов (default: 5)")
     parser.add_argument("--seed", type=int, default=42,
@@ -280,7 +279,7 @@ def run_interactive(env, policy, args, env_cfg, is_dict_obs):
 
 
 def run_evaluation(env, policy, args, env_cfg, is_dict_obs):
-    """Оценивает политику на фиксированных seed и сохраняет измерения по эпизодам."""
+    """Оценивает политику на фиксированных seed и выводит измерения по эпизодам."""
     jit_reset = jax.jit(env.reset)
     jit_step = jax.jit(env.step)
     render_every = 2
@@ -318,6 +317,9 @@ def run_evaluation(env, policy, args, env_cfg, is_dict_obs):
     print(f"\nИтого: захватов {grasps}/{n}, "
           f"success rate = {successes}/{n}, "
           f"средняя награда {mean_reward:.2f}")
+    if args.json is None:
+        return
+
     checkpoint = Path(args.checkpoint)
     digest = hashlib.sha256()
     with checkpoint.open("rb") as stream:
@@ -336,7 +338,7 @@ def run_evaluation(env, policy, args, env_cfg, is_dict_obs):
         "successes": successes,
         "grasps": grasps,
     }
-    output = args.json or checkpoint.with_name("inference.json")
+    output = args.json
     output.parent.mkdir(parents=True, exist_ok=True)
     draft = output.with_name(f".{output.name}.{os.getpid()}.tmp")
     try:
