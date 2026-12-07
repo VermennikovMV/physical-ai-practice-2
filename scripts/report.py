@@ -95,6 +95,9 @@ def read_run(root, name):
                 "Неверная последовательность эпизодов или seed")
         require(all(len(episode[key]) == 3 for key in ("initial_cube_xyz_m", "final_cube_xyz_m", "target_xyz_m")),
                 f"Неполные координаты в эпизоде {i + 1}")
+        initial = math.dist(episode["initial_cube_xyz_m"], episode["target_xyz_m"])
+        require(math.isclose(initial, episode["initial_distance_m"], rel_tol=1e-5, abs_tol=1e-7),
+                f"Начальное расстояние в эпизоде {i + 1} противоречит координатам")
         distance = math.dist(episode["final_cube_xyz_m"], episode["target_xyz_m"])
         final = episode["final_distance_m"]
         require(math.isfinite(final) and math.isclose(distance, final, rel_tol=1e-5, abs_tol=1e-7),
@@ -107,11 +110,20 @@ def read_run(root, name):
 
 
 def validate_comparability(results):
-    baseline, _, original_episodes, _ = results["baseline"]
+    baseline, _, original_episodes, base_checkpoint = results["baseline"]
+    ppo = read_json(base_checkpoint.parent / "config.json")
+    require(re.fullmatch(r"cuda(?::\d+)?", baseline["device"]) and baseline["num_envs"] == 4096,
+            "Базовая линия требует 4096 сред на CUDA")
+    require(baseline["seed"] == ppo["seed"] == 1 and
+            baseline["learning_rate"] == ppo["algorithm"]["learning_rate"] == 0.001,
+            "В базовой конфигурации PPO требуются seed=1 и learning_rate=0.001")
     scales = baseline["reward_scales"]
-    require(scales["box_target"] == 8.0 and scales["robot_target_qpos"] == 0.3,
+    require(scales["box_target"] == 8.0 and scales["robot_target_qpos"] == 0.3 and scales["gripper_box"] == 4.0,
             "Веса награды baseline отличаются от заводских")
-    for name, (meta, _, episodes, _) in results.items():
+    for name, (meta, _, episodes, checkpoint) in results.items():
+        config = read_json(checkpoint.parent / "config.json")
+        require(config == {**ppo, "max_iterations": meta["max_iters"]},
+                f"{name}: config.json отличается от ожидаемой конфигурации PPO")
         require(meta["reward_scales"] == {**scales, **SCALE_CHANGES.get(name, {})},
                 f"Веса награды расходятся с условиями {name}")
         for key in ("seed", "num_envs", "learning_rate", "device"):
@@ -147,6 +159,72 @@ def make_table(results):
             f"[Эпизоды]({directory}/inference.json) · [Чекпоинт]({directory}/{checkpoint.name}) |"
         )
     return "\n".join(rows)
+
+
+def make_conclusions(results):
+    base = results["baseline"]
+    names = RUNS[:4]
+    # Одинаковое число точек в начале и конце каждого журнала.
+    width = max(1, min(25, *(len(results[name][1]) // 2 for name in names)))
+    success = {name: sum(ep["success"] for ep in run[2]) for name, run in results.items()}
+    trend = {}
+    cost = {}
+    for name in names:
+        meta, curve, _, _ = results[name]
+        start = median(value for _, value in curve[:width])
+        end = median(value for _, value in curve[-width:])
+        trend[name] = f"{start:.2f} → {end:.2f}"
+        cost[name] = meta["elapsed_seconds"] / meta["max_iters"]
+
+    differences = {name: 10 * (success[name] - success["baseline"]) for name in names[1:]}
+    largest = max(abs(delta) for delta in differences.values())
+    leaders = ", ".join(f"`{name}` ({delta:+d} п. п.)" for name, delta in differences.items() if abs(delta) == largest)
+    comparison = f"Наибольшее по модулю отклонение SR от baseline наблюдалось у {leaders}." if largest else (
+        f"У всех четырёх политик SR совпал и составил {success['baseline']}/10."
+    )
+    paragraphs = [
+        "### Четыре заданных опыта",
+        f"Медианы mean_reward в начале и конце обучения (размер окна — {width}) у baseline составили {trend['baseline']}, "
+        f"а при сокращении обучения с 1001 до 500 итераций — {trend['max_iters_500']}. "
+        f"Эти политики тратили в среднем {cost['baseline']:.2f} и {cost['max_iters_500']:.2f} с на итерацию "
+        f"и доставили куб в {success['baseline']}/10 и {success['max_iters_500']}/10 эпизодов соответственно. "
+        f"При росте `box_target` с 8 до 40 медианы составили {trend['box_target_strong']}, время — "
+        f"{cost['box_target_strong']:.2f} с на итерацию, доставка — {success['box_target_strong']}/10. "
+        f"При росте `robot_target_qpos` с 0,3 до 30 получены {trend['qpos_strong']}, "
+        f"{cost['qpos_strong']:.2f} с на итерацию и {success['qpos_strong']}/10 доставок. " + comparison,
+        "### Проверка гипотезы о нулевом весе доставки",
+    ]
+    name = "box_target_zero"
+    _, curve, episodes, _ = results[name]
+    reached = sum(ep["reached_box"] for ep in episodes)
+    missed = sum(ep["reached_box"] and not ep["success"] for ep in episodes)
+    example = next((ep for ep in episodes if ep["reached_box"] and not ep["success"]), episodes[0])
+
+    def verdict(value, original):
+        if value < original:
+            return "прогноз снижения подтвердился"
+        if value == original:
+            return "значения совпали, прогноз снижения не подтвердился"
+        return "получен рост, противоположный прогнозу"
+
+    r0, r1 = base[1][-1][1], curve[-1][1]
+    k0, k1 = success["baseline"], success[name]
+    paragraphs.extend([
+        "До запуска ожидалось, что при `box_target = 0` вместо 8 куб будут реже доставлять до цели "
+        "и финальный mean_reward снизится. Приближение захвата к кубу по-прежнему поощряется с весом 4. "
+        "[Исходная гипотеза](HYPOTHESIS.md)",
+        f"Финальный mean_reward у baseline и при нулевом весе составил {r0:.3f} и {r1:.3f} соответственно — "
+        f"{verdict(r1, r0)}. SR составил {k0}/10 и {k1}/10 — {verdict(k1, k0)}.",
+        f"Рука приблизилась к кубу в {reached}/10 эпизодов, в {missed} из них перенос до цели остался "
+        f"незавершённым. В эпизоде {example['episode']} (seed {example['seed']}) "
+        f"куб {'поднялся выше' if example['grasped'] else 'остался на высоте не более'} 20 см, "
+        f"расстояние до цели изменилось с {example['initial_distance_m']*100:.1f} до "
+        f"{example['final_distance_m']*100:.1f} см. " + (
+            "Подвод без доставки согласуется с сохранённой наградой за близость захвата."
+            if missed else "При нулевом весе доставки приближение куба к цели больше не даёт прямого бонуса."
+        ) + " [Десять эпизодов](logs/box_target_zero/inference.json)",
+    ])
+    return "\n\n".join(paragraphs)
 
 
 def plot_curves(results, path):
@@ -193,7 +271,8 @@ def main():
                 f"В README.md нужна одна пара маркеров {START} и {END}")
         before, _, tail = old.partition(START)
         _, _, after = tail.partition(END)
-        section = make_table(results) + "\n\n![Кривые mean_reward](results/reward_curves.png)"
+        section = "\n\n".join((make_table(results), "![Кривые mean_reward](results/reward_curves.png)",
+                               make_conclusions(results)))
         with TemporaryDirectory(dir=root) as temporary:
             temp = Path(temporary)
             plot_curves(results, temp / "curves.png")
