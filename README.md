@@ -7,7 +7,29 @@ Franka Panda учится переносить куб к случайной це
 ## Результаты
 
 <!-- results:start -->
-Полные измерения ещё не получены.
+
+| Эксперимент | Точная правка в коде | Команда | Финальный mean_reward | SR, k/10 | Δ mean_reward | Δ SR, п. п. | Время обучения, с | Поведение на инференсе |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| [baseline](logs/baseline/run.json) · события [1](logs/baseline/events.out.tfevents.1796627972.DESKTOP-SJT9D4M.26.0) | Заводская конфигурация | `python3 train.py --exp_name baseline` | 1403.513 | 10/10 | +0.000 | +0 | 1634.3 | Подвод 10/10, захват 10/10. Медианное расстояние до цели 1.0 см. [Эпизоды](logs/baseline/inference.json) · [Чекпоинт](logs/baseline/model_1000.pt) |
+| [max_iters_500](logs/max_iters_500/run.json) · события [1](logs/max_iters_500/events.out.tfevents.1796629559.DESKTOP-SJT9D4M.1055.0) | `max_iters = 500` | `python3 train.py --max_iters 500 --exp_name max_iters_500` | 1303.157 | 8/10 | -100.355 | -20 | 932.5 | Подвод 10/10, захват 10/10. Медианное расстояние до цели 1.8 см. [Эпизоды](logs/max_iters_500/inference.json) · [Чекпоинт](logs/max_iters_500/model_499.pt) |
+| [box_target_strong](logs/box_target_strong/run.json) · события [1](logs/box_target_strong/events.out.tfevents.1796630501.DESKTOP-SJT9D4M.1864.0) | `env_cfg.reward_config.scales.box_target = 40.0` | `python3 train.py --exp_name box_target_strong` | 3832.135 | 9/10 | +2428.622 | -10 | 1822.9 | Подвод 9/10, захват 10/10. Медианное расстояние до цели 1.6 см. [Эпизоды](logs/box_target_strong/inference.json) · [Чекпоинт](logs/box_target_strong/model_1000.pt) |
+| [qpos_strong](logs/qpos_strong/run.json) · события [1](logs/qpos_strong/events.out.tfevents.1796632239.DESKTOP-SJT9D4M.2921.0) | `env_cfg.reward_config.scales.robot_target_qpos = 30.0` | `python3 train.py --exp_name qpos_strong` | 4536.765 | 0/10 | +3133.252 | -100 | 1543.6 | Подвод 0/10, захват 0/10. Медианное расстояние до цели 38.5 см. [Эпизоды](logs/qpos_strong/inference.json) · [Чекпоинт](logs/qpos_strong/model_1000.pt) |
+| [box_target_zero](logs/box_target_zero/run.json) · события [1](logs/box_target_zero/events.out.tfevents.1796633704.DESKTOP-SJT9D4M.3937.0) | `env_cfg.reward_config.scales.box_target = 0.0` | `python3 train.py --exp_name box_target_zero` | 615.228 | 0/10 | -788.285 | -100 | 1667.7 | Подвод 10/10, захват 0/10. Медианное расстояние до цели 38.5 см. [Эпизоды](logs/box_target_zero/inference.json) · [Чекпоинт](logs/box_target_zero/model_1000.pt) |
+
+![Кривые mean_reward](results/reward_curves.png)
+
+### Четыре заданных опыта
+
+Медианы mean_reward в начале и конце обучения (размер окна — 25) у baseline составили 284.20 → 1419.62, а при сокращении обучения с 1001 до 500 итераций — 284.20 → 1251.33. Эти политики тратили в среднем 1.63 и 1.86 с на итерацию и доставили куб в 10/10 и 8/10 эпизодов соответственно. При росте `box_target` с 8 до 40 медианы составили 281.53 → 3605.53, время — 1.82 с на итерацию, доставка — 9/10. При росте `robot_target_qpos` с 0,3 до 30 получены 3396.47 → 4537.03, 1.54 с на итерацию и 0/10 доставок. Наибольшее по модулю отклонение SR от baseline наблюдалось у `qpos_strong` (-100 п. п.).
+
+### Проверка гипотезы о нулевом весе доставки
+
+До запуска ожидалось, что при `box_target = 0` вместо 8 куб будут реже доставлять до цели и финальный mean_reward снизится. Приближение захвата к кубу по-прежнему поощряется с весом 4. [Исходная гипотеза](HYPOTHESIS.md)
+
+Финальный mean_reward у baseline и при нулевом весе составил 1403.513 и 615.228 соответственно — прогноз снижения подтвердился. SR составил 10/10 и 0/10 — прогноз снижения подтвердился.
+
+Рука приблизилась к кубу в 10/10 эпизодов, в 10 из них перенос до цели остался незавершённым. В эпизоде 1 (seed 42) куб остался на высоте не более 20 см, расстояние до цели изменилось с 22.8 до 34.7 см. Подвод без доставки согласуется с сохранённой наградой за близость захвата. [Десять эпизодов](logs/box_target_zero/inference.json)
+
 <!-- results:end -->
 
 Абсолютная тренировочная награда после изменения весов относится к другой целевой функции. Сравнивать доставку между опытами позволяет общий SR. При десяти эпизодах одна дополнительная доставка меняет SR на 10 процентных пунктов.
